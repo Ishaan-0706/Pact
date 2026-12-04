@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,8 +125,8 @@ fun GroupPoolDashboardScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = day.label,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
                                 color = MutedInk
                             )
                             Spacer(Modifier.height(4.dp))
@@ -142,6 +143,7 @@ fun GroupPoolDashboardScreen(
                             ) {
                                 Text(
                                     text = day.dayNumber,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (day.isToday) CardSurface else InkBlack
@@ -168,9 +170,8 @@ fun GroupPoolDashboardScreen(
                     ) {
                         Text(
                             text = "Shared Instagram Pool",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InkBlack
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontSize = 18.sp
                         )
                         NeoBrutalPill(
                             text = "${dailyPoolMinutes / 60}h pool",
@@ -181,8 +182,8 @@ fun GroupPoolDashboardScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "$usedMinutes of $dailyPoolMinutes min used today. Resets at $resetTimeLabel.",
-                        fontSize = 12.sp,
-                        color = MutedInk
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 12.sp
                     )
 
                     Spacer(Modifier.height(18.dp))
@@ -261,8 +262,8 @@ private fun BubbleJarPoolVisualization(
         ) {
             Text(
                 text = "${usedMinutes}m\nused",
+                style = MaterialTheme.typography.labelMedium,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
                 color = MutedInk,
                 lineHeight = 12.sp
             )
@@ -311,8 +312,8 @@ private fun BubbleJarPoolVisualization(
             Spacer(Modifier.width(10.dp))
             Text(
                 text = "${dailyPoolMinutes / 60}h\ntotal\npool",
+                style = MaterialTheme.typography.labelMedium,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
                 color = MutedInk,
                 lineHeight = 12.sp
             )
@@ -368,16 +369,15 @@ private fun TimeBox(value: String, unit: String) {
         ) {
             Text(
                 text = value,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = InkBlack
+                style = MaterialTheme.typography.headlineMedium,
+                fontSize = 24.sp
             )
         }
         Spacer(Modifier.height(4.dp))
         Text(
             text = unit,
+            style = MaterialTheme.typography.labelMedium,
             fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
             color = MutedInk
         )
     }

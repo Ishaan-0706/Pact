@@ -19,12 +19,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,8 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,20 +118,30 @@ fun FriendsUsageScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Box {
+                    Box(modifier = Modifier.weight(1f)) {
                         if (query.isEmpty()) {
-                            Text("Search friends...", color = MutedInk, fontSize = 13.sp)
+                            Text(
+                                "Search friends...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontSize = 13.sp
+                            )
                         }
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = InkBlack, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = InkBlack,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                NeoBrutalIconCircleButton(onClick = onInviteClick, size = 40.dp) {
+                NeoBrutalIconCircleButton(onClick = onInviteClick, size = 48.dp) {
                     Icon(Icons.Default.Add, contentDescription = "Invite friend", tint = InkBlack)
                 }
             }
@@ -184,20 +196,24 @@ private fun MemberUsageRow(member: MemberUsage, colorIndex: Int) {
                 .border(1.5.dp, InkBlack, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(initials, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = InkBlack)
+            Text(
+                initials,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.sp
+            )
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = member.displayName,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = InkBlack
+                style = MaterialTheme.typography.titleMedium,
+                fontSize = 14.sp
             )
             Text(
                 text = statusText,
-                fontSize = 11.sp,
-                color = MutedInk
+                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 11.sp
             )
         }
         NeoBrutalPill(

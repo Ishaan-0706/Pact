@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -55,45 +58,41 @@ fun PermissionOnboardingScreen(
     onToggleConsent: (Boolean) -> Unit = {},
     onGrantPermissions: () -> Unit = {}
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CreamBackground)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 22.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Scaffold(containerColor = CreamBackground) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 22.dp)
         ) {
-            NeoBrutalPill(text = "Android Setup", backgroundColor = SoftCyan)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NeoBrutalPill(text = "Android Setup", backgroundColor = SoftCyan)
+                Text(
+                    text = "Step 1 of 2",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MutedInk
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
+
             Text(
-                text = "Step 1 of 2",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MutedInk
+                text = "Sync your\nInstagram timer",
+                style = MaterialTheme.typography.headlineLarge
             )
-        }
 
-        Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(10.dp))
 
-        Text(
-            text = "Sync your\nInstagram timer",
-            fontSize = 30.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = InkBlack
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            text = "Social Screentime needs two Android permissions to count your daily minutes and lock Instagram when $groupName's pool runs out.",
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-            color = MutedInk
-        )
+            Text(
+                text = "Social Screentime needs two Android permissions to count your daily minutes and lock Instagram when $groupName's pool runs out.",
+                style = MaterialTheme.typography.bodyMedium
+            )
 
         Spacer(Modifier.height(22.dp))
 
@@ -133,9 +132,8 @@ fun PermissionOnboardingScreen(
                 ) {
                     Text(
                         text = "Share my daily Instagram minutes with my group",
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
                         fontSize = 13.sp,
-                        color = InkBlack,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -165,11 +163,12 @@ fun PermissionOnboardingScreen(
 
         Text(
             text = "You can pause sharing or revoke access anytime in Android Settings.",
+            style = MaterialTheme.typography.bodyMedium,
             fontSize = 11.sp,
-            color = MutedInk,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+        }
     }
 }
 
@@ -195,16 +194,16 @@ private fun PermissionExplanationRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 15.sp,
-                color = InkBlack
+                fontSize = 15.sp
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = description,
+                style = MaterialTheme.typography.bodyMedium,
                 fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = MutedInk
+                lineHeight = 17.sp
             )
         }
     }

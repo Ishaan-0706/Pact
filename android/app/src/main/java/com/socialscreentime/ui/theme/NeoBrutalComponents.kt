@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,7 +83,7 @@ fun NeoBrutalButton(
                 .clip(shape)
                 .background(backgroundColor, shape)
                 .border(2.dp, InkBlack, shape)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -101,7 +102,7 @@ fun NeoBrutalIconCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     backgroundColor: Color = SunshineYellow,
-    size: Dp = 40.dp,
+    size: Dp = 48.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(modifier = modifier.size(size)) {
@@ -117,7 +118,7 @@ fun NeoBrutalIconCircleButton(
                 .clip(CircleShape)
                 .background(backgroundColor, CircleShape)
                 .border(2.dp, InkBlack, CircleShape)
-                .clickable(onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
             content = content
         )
