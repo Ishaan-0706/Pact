@@ -1,0 +1,251 @@
+package com.socialscreentime.ui.theme
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.socialscreentime.model.TrackingHealth
+
+@Composable
+fun NeoBrutalCard(
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = CardSurface,
+    cornerRadius: Dp = 18.dp,
+    shadowOffset: Dp = 4.dp,
+    borderWidth: Dp = 2.dp,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = shadowOffset, y = shadowOffset)
+                .background(InkBlack, shape)
+        )
+        Box(
+            modifier = Modifier
+                .clip(shape)
+                .background(backgroundColor, shape)
+                .border(borderWidth, InkBlack, shape)
+                .padding(contentPadding),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun NeoBrutalButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = SunshineYellow,
+    shape: Shape = RoundedCornerShape(50),
+    shadowOffset: Dp = 3.dp
+) {
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = shadowOffset, y = shadowOffset)
+                .background(InkBlack, shape)
+        )
+        Box(
+            modifier = Modifier
+                .clip(shape)
+                .background(backgroundColor, shape)
+                .border(2.dp, InkBlack, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                color = InkBlack,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun NeoBrutalIconCircleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = SunshineYellow,
+    size: Dp = 40.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 2.dp, y = 2.dp)
+                .background(InkBlack, CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(CircleShape)
+                .background(backgroundColor, CircleShape)
+                .border(2.dp, InkBlack, CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+            content = content
+        )
+    }
+}
+
+@Composable
+fun NeoBrutalPill(
+    text: String,
+    backgroundColor: Color,
+    modifier: Modifier = Modifier,
+    leadingDotColor: Color? = null
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(backgroundColor)
+            .border(1.5.dp, InkBlack, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leadingDotColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(leadingDotColor, CircleShape)
+                    .border(1.dp, InkBlack, CircleShape)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = text,
+            color = InkBlack,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+fun TrackingHealthPill(
+    health: TrackingHealth,
+    modifier: Modifier = Modifier
+) {
+    val (label, bg) = when (health) {
+        TrackingHealth.ACTIVE -> "Tracking Active" to SoftCyan
+        TrackingHealth.DELAYED -> "Sync Delayed" to SunshineYellow
+        TrackingHealth.PERMISSION_REVOKED -> "Permission Revoked" to CoralRed
+        TrackingHealth.UNAVAILABLE -> "Overlay Needed" to SoftGrayPill
+        TrackingHealth.EXHAUSTED -> "Pool Empty" to CoralRed
+    }
+    val isAlert = health == TrackingHealth.PERMISSION_REVOKED || health == TrackingHealth.EXHAUSTED
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .border(1.5.dp, InkBlack, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (isAlert) Icons.Default.Warning else Icons.Default.Bolt,
+            contentDescription = label,
+            tint = InkBlack,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            color = InkBlack,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+fun GroupHeader(
+    groupName: String,
+    subtitle: String,
+    health: TrackingHealth,
+    onEditClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(CardSurface)
+                .border(2.dp, InkBlack, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = groupName.take(2).uppercase(),
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                color = InkBlack
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            androidx.compose.foundation.layout.Column {
+                Text(
+                    text = groupName,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp,
+                    color = InkBlack
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = MutedInk
+                )
+            }
+        }
+        TrackingHealthPill(health = health)
+        Spacer(Modifier.width(8.dp))
+        NeoBrutalIconCircleButton(onClick = onEditClick, size = 36.dp) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = "Edit group",
+                tint = InkBlack,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
