@@ -1,7 +1,9 @@
 package com.socialscreentime.data
 
+import com.socialscreentime.model.CreateGroupResponse
 import com.socialscreentime.model.GroupPoolSummary
 import com.socialscreentime.model.GroupState
+import com.socialscreentime.model.JoinGroupResponse
 import com.socialscreentime.model.MemberUsage
 import com.socialscreentime.model.TrackingHealth
 import com.socialscreentime.model.UsageEvent
@@ -48,7 +50,48 @@ class ApiClient(
             }
         }
 
-    suspend fun postTrackingHealth(groupId: String, health: TrackingHealth): Result<Unit> =
+    suspend fun createGroup(
+        name: String,
+        ianaTimezone: String,
+        dailyAllowanceSeconds: Int,
+        shareUsageConsent: Boolean
+    ): Result<CreateGroupResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("name", name)
+                put("iana_timezone", ianaTimezone)
+                put("daily_allowance_seconds", dailyAllowanceSeconds)
+                put("share_usage_consent", shareUsageConsent)
+            }
+            val json = JSONObject(request("POST", "/v1/groups", payload.toString()))
+            CreateGroupResponse(
+                groupId = json.getString("group_id"),
+                inviteCode = json.getString("invite_code"),
+                periodDate = json.getString("period_date"),
+                remainingSeconds = json.getInt("remaining_seconds")
+            )
+        }
+    }
+
+    suspend fun joinGroup(
+        inviteCode: String,
+        shareUsageConsent: Boolean
+    ): Result<JoinGroupResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("invite_code", inviteCode)
+                put("share_usage_consent", shareUsageConsent)
+            }
+            val json = JSONObject(request("POST", "/v1/groups/join", payload.toString()))
+            JoinGroupResponse(
+                groupId = json.getString("group_id"),
+                memberId = json.getString("member_id"),
+                joinedAt = json.getString("joined_at")
+            )
+        }
+    }
+
+    suspend fun postHealth(groupId: String, health: TrackingHealth): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val payload = JSONObject().put("tracking_health", health.name)
@@ -87,7 +130,7 @@ class ApiClient(
         return UsageEventsResponse(
             acceptedEventIds = json.optJSONArray("accepted_event_ids").toStringList(),
             duplicateEventIds = json.optJSONArray("duplicate_event_ids").toStringList(),
-            rejectedEventIds = json.optJSONArray("rejected_events").toStringList(),
+            rejectedEventIds = json.optJSONArray("rejected_events").toRejectedEventIds(),
             groupState = GroupPoolSummary(
                 groupId = gs.getString("group_id"),
                 periodDate = gs.getString("period_date"),
@@ -136,6 +179,17 @@ class ApiClient(
     private fun JSONArray?.toStringList(): List<String> = buildList {
         if (this@toStringList != null) {
             for (i in 0 until length()) add(optString(i))
+        }
+    }
+
+    private fun JSONArray?.toRejectedEventIds(): List<String> = buildList {
+        if (this@toRejectedEventIds != null) {
+            for (i in 0 until length()) {
+                val obj = optJSONObject(i)
+                val id = obj?.optString("event_id")?.takeIf { it.isNotBlank() }
+                    ?: optString(i).takeIf { it.isNotBlank() }
+                if (id != null) add(id)
+            }
         }
     }
 }

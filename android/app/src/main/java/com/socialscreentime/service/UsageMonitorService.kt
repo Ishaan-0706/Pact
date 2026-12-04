@@ -12,7 +12,9 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import com.socialscreentime.MainActivity
+import com.socialscreentime.data.ApiClient
 import com.socialscreentime.data.LocalUsageLedger
+import com.socialscreentime.data.SessionPrefs
 import com.socialscreentime.data.SqliteUsageLedgerStore
 import com.socialscreentime.health.AndroidPermissionHelper
 import com.socialscreentime.health.TrackingHealthMonitor
@@ -41,19 +43,30 @@ class UsageMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var monitorJob: Job? = null
 
+    private lateinit var store: SqliteUsageLedgerStore
+    private lateinit var sessionPrefs: SessionPrefs
     private lateinit var ledger: LocalUsageLedger
     private lateinit var healthMonitor: TrackingHealthMonitor
     private lateinit var usageStatsManager: UsageStatsManager
 
+    private var activeGroupId: String = LOCAL_PROTOTYPE_GROUP_ID
     private var lastEventQueryTimeMs: Long = 0L
     private var instagramForegroundSinceMs: Long? = null
     private var lastHeartbeatAtMs: Long = 0L
     private var lastRestrictionLaunchMs: Long = 0L
 
+    private var hasPulledInitialState: Boolean = false
+    private var wasNetworkAvailable: Boolean = true
+    private var lastSuccessfulSyncMs: Long? = null
+    private var lastSyncFailed: Boolean = false
+    private var lastReportedHealth: TrackingHealth? = null
+
     override fun onCreate() {
         super.onCreate()
-        val store = SqliteUsageLedgerStore(applicationContext)
-        ledger = LocalUsageLedger(store = store, groupId = DEFAULT_GROUP_ID)
+        store = SqliteUsageLedgerStore(applicationContext)
+        sessionPrefs = SessionPrefs(applicationContext)
+        activeGroupId = sessionPrefs.groupId ?: LOCAL_PROTOTYPE_GROUP_ID
+        ledger = LocalUsageLedger(store = store, groupId = activeGroupId)
         healthMonitor = TrackingHealthMonitor(applicationContext)
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         lastEventQueryTimeMs = System.currentTimeMillis() - INITIAL_LOOKBACK_MS
@@ -86,12 +99,16 @@ class UsageMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun tick() {
+    private suspend fun tick() {
         val nowMs = System.currentTimeMillis()
+        syncLedgerGroupIfNeeded()
+
         val hasUsagePerm = AndroidPermissionHelper.hasUsageStatsPermission(this)
         if (!hasUsagePerm) {
             flushActiveSession(isOffline = true)
-            updateSnapshot(nowMs, TrackingHealth.PERMISSION_REVOKED)
+            val health = TrackingHealth.PERMISSION_REVOKED
+            updateSnapshot(health)
+            reportHealthIfChanged(health)
             return
         }
 
@@ -116,11 +133,92 @@ class UsageMonitorService : Service() {
             }
         }
 
-        val health = healthMonitor.currentHealth(
+        val networkUp = AndroidPermissionHelper.isNetworkAvailable(this)
+        val reconnected = !wasNetworkAvailable && networkUp
+        wasNetworkAvailable = networkUp
+
+        if (sessionPrefs.isConfigured() && networkUp) {
+            val groupId = sessionPrefs.groupId!!
+            val api = ApiClient(sessionPrefs.baseUrl) { sessionPrefs.authToken }
+
+            if (!hasPulledInitialState || reconnected) {
+                pullGroupState(api, groupId, nowMs)
+            }
+            flushPendingEvents(api, groupId, nowMs)
+        }
+
+        val syncAgeSeconds = lastSuccessfulSyncMs?.let { ((nowMs - it) / 1000L).coerceAtLeast(0L) }
+        val baseHealth = healthMonitor.currentHealth(
             remainingSeconds = ledger.optimisticRemainingSeconds(),
-            lastSuccessfulSyncAgeSeconds = null
+            lastSuccessfulSyncAgeSeconds = syncAgeSeconds
         )
-        updateSnapshot(nowMs, health)
+        val effectiveHealth = if (lastSyncFailed && baseHealth == TrackingHealth.ACTIVE) {
+            TrackingHealth.DELAYED
+        } else {
+            baseHealth
+        }
+
+        updateSnapshot(effectiveHealth)
+        reportHealthIfChanged(effectiveHealth)
+    }
+
+    private fun syncLedgerGroupIfNeeded() {
+        val configuredGroupId = sessionPrefs.groupId ?: LOCAL_PROTOTYPE_GROUP_ID
+        if (configuredGroupId != activeGroupId) {
+            activeGroupId = configuredGroupId
+            ledger = LocalUsageLedger(store = store, groupId = activeGroupId)
+            hasPulledInitialState = false
+            lastReportedHealth = null
+        }
+    }
+
+    private suspend fun pullGroupState(api: ApiClient, groupId: String, nowMs: Long) {
+        api.getGroupState(groupId).onSuccess { state ->
+            reconcileServerState(state.remainingSeconds, nowMs)
+            MonitoringStateHolder.applyGroupState(state, ledger.optimisticRemainingSeconds())
+            hasPulledInitialState = true
+            lastSuccessfulSyncMs = nowMs
+            lastSyncFailed = false
+        }.onFailure {
+            lastSyncFailed = true
+        }
+    }
+
+    private suspend fun flushPendingEvents(api: ApiClient, groupId: String, nowMs: Long) {
+        val pending = ledger.pendingEvents().filter { it.groupId == groupId }
+        if (pending.isEmpty()) return
+
+        api.postUsageEvents(pending).onSuccess { resp ->
+            ledger.applyServerSyncResult(
+                acceptedEventIds = resp.acceptedEventIds,
+                duplicateEventIds = resp.duplicateEventIds,
+                authoritativeRemainingSeconds = resp.groupState.remainingSeconds,
+                rejectedEventIds = resp.rejectedEventIds
+            )
+            reconcileServerState(resp.groupState.remainingSeconds, nowMs)
+            lastSuccessfulSyncMs = nowMs
+            lastSyncFailed = false
+        }.onFailure {
+            lastSyncFailed = true
+        }
+    }
+
+    private fun reconcileServerState(remainingSeconds: Int, nowMs: Long) {
+        ledger.updateAuthoritativeRemaining(remainingSeconds)
+        if (instagramForegroundSinceMs != null && ledger.isOptimisticallyExhausted()) {
+            maybeLaunchRestrictionOverlay(nowMs)
+        }
+    }
+
+    private suspend fun reportHealthIfChanged(health: TrackingHealth) {
+        if (!sessionPrefs.isConfigured() || health == lastReportedHealth) return
+        if (!AndroidPermissionHelper.isNetworkAvailable(this)) return
+
+        val groupId = sessionPrefs.groupId ?: return
+        val api = ApiClient(sessionPrefs.baseUrl) { sessionPrefs.authToken }
+        api.postHealth(groupId, health).onSuccess {
+            lastReportedHealth = health
+        }
     }
 
     private fun pollUsageEvents(nowMs: Long) {
@@ -180,7 +278,7 @@ class UsageMonitorService : Service() {
         startActivity(intent)
     }
 
-    private fun updateSnapshot(@Suppress("UNUSED_PARAMETER") nowMs: Long, health: TrackingHealth) {
+    private fun updateSnapshot(health: TrackingHealth) {
         MonitoringStateHolder.update {
             it.copy(
                 isServiceRunning = true,
@@ -236,9 +334,7 @@ class UsageMonitorService : Service() {
         private const val HEARTBEAT_INTERVAL_SECONDS = 30
         private const val MAX_EVENT_SECONDS = 300
         private const val OVERLAY_COOLDOWN_MS = 3_000L
-
-        // shortcut: prototype uses a fixed local group ID until login/group join flow is wired.
-        private const val DEFAULT_GROUP_ID = "00000000-0000-4000-8000-000000000001"
+        private const val LOCAL_PROTOTYPE_GROUP_ID = "local-prototype"
 
         fun start(context: Context) {
             val intent = Intent(context, UsageMonitorService::class.java)

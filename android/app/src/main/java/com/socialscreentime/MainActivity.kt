@@ -25,6 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.socialscreentime.data.ApiClient
+import com.socialscreentime.data.LocalUsageLedger
+import com.socialscreentime.data.SessionPrefs
+import com.socialscreentime.data.SqliteUsageLedgerStore
 import com.socialscreentime.health.AndroidPermissionHelper
 import com.socialscreentime.model.TrackingHealth
 import com.socialscreentime.service.MonitoringSnapshot
@@ -43,21 +48,24 @@ import com.socialscreentime.ui.theme.NeoBrutalButton
 import com.socialscreentime.ui.theme.NeoBrutalCard
 import com.socialscreentime.ui.theme.SocialScreentimeTheme
 import com.socialscreentime.ui.theme.TrackingHealthPill
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    private lateinit var sessionPrefs: SessionPrefs
     private var hasUsageAccess by mutableStateOf(false)
     private var hasOverlayAccess by mutableStateOf(false)
     private var onboardingCompleted by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sessionPrefs = SessionPrefs(applicationContext)
         refreshPermissions()
 
         setContent {
             SocialScreentimeTheme {
                 val snapshot by MonitoringStateHolder.state.collectAsState()
-                var shareConsent by remember { mutableStateOf(true) }
+                var shareConsent by remember { mutableStateOf(sessionPrefs.shareConsent) }
                 var selectedTab by remember { mutableStateOf(MainTab.POOL) }
 
                 if (!onboardingCompleted && (!hasUsageAccess || !hasOverlayAccess)) {
@@ -65,14 +73,23 @@ class MainActivity : ComponentActivity() {
                         hasUsageAccess = hasUsageAccess,
                         hasOverlayAccess = hasOverlayAccess,
                         shareMinutesConsent = shareConsent,
-                        onToggleConsent = { shareConsent = it },
+                        onToggleConsent = {
+                            shareConsent = it
+                            sessionPrefs.shareConsent = it
+                        },
                         onGrantPermissions = { requestNextMissingPermission() }
                     )
                 } else {
+                    val dailyPoolSeconds = snapshot.dailyPoolMinutes * 60
+                    val usedMinutes = ((dailyPoolSeconds - snapshot.optimisticRemainingSeconds).coerceAtLeast(0)) / 60
+
                     when (selectedTab) {
                         MainTab.POOL -> GroupPoolDashboardScreen(
+                            groupName = snapshot.groupName,
+                            friendCount = snapshot.members.size,
+                            dailyPoolMinutes = snapshot.dailyPoolMinutes,
+                            usedMinutes = usedMinutes,
                             remainingSeconds = snapshot.optimisticRemainingSeconds,
-                            usedMinutes = ((10800 - snapshot.optimisticRemainingSeconds).coerceAtLeast(0)) / 60,
                             trackingHealth = snapshot.trackingHealth,
                             selectedTab = selectedTab,
                             onSelectTab = { selectedTab = it },
@@ -80,7 +97,11 @@ class MainActivity : ComponentActivity() {
                         )
 
                         MainTab.FRIENDS -> FriendsUsageScreen(
+                            groupName = snapshot.groupName,
+                            friendCount = snapshot.members.size,
+                            dailyPoolMinutes = snapshot.dailyPoolMinutes,
                             trackingHealth = snapshot.trackingHealth,
+                            members = snapshot.members,
                             selectedTab = selectedTab,
                             onSelectTab = { selectedTab = it }
                         )
@@ -105,6 +126,24 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissions()
+        pullGroupStateIfConfigured()
+    }
+
+    private fun pullGroupStateIfConfigured() {
+        val groupId = sessionPrefs.groupId ?: return
+        if (!sessionPrefs.isConfigured()) return
+
+        lifecycleScope.launch {
+            val api = ApiClient(sessionPrefs.baseUrl) { sessionPrefs.authToken }
+            api.getGroupState(groupId).onSuccess { state ->
+                val ledger = LocalUsageLedger(
+                    store = SqliteUsageLedgerStore(applicationContext),
+                    groupId = groupId
+                )
+                ledger.updateAuthoritativeRemaining(state.remainingSeconds)
+                MonitoringStateHolder.applyGroupState(state, ledger.optimisticRemainingSeconds())
+            }
+        }
     }
 
     private fun refreshPermissions() {

@@ -184,9 +184,10 @@ class LocalUsageLedger(
     fun applyServerSyncResult(
         acceptedEventIds: List<String>,
         duplicateEventIds: List<String>,
-        authoritativeRemainingSeconds: Int
+        authoritativeRemainingSeconds: Int,
+        rejectedEventIds: List<String> = emptyList()
     ) {
-        store.markSynced(acceptedEventIds + duplicateEventIds)
+        store.markSynced(acceptedEventIds + duplicateEventIds + rejectedEventIds)
         store.setLastKnownRemainingSeconds(authoritativeRemainingSeconds)
     }
 

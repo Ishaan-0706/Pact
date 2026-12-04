@@ -59,18 +59,20 @@ class LocalUsageLedgerTest {
     }
 
     @Test
-    fun applyServerSyncResult_clearsAcceptedAndDuplicateEventsAndUpdatesRemaining() {
+    fun applyServerSyncResult_clearsAcceptedDuplicateAndRejectedEventsAndUpdatesRemaining() {
         val store = InMemoryUsageLedgerStore(initialRemainingSeconds = 120)
         val ledger = LocalUsageLedger(store, groupId)
 
         val e1 = ledger.recordUsage("2026-12-04T10:00:00Z", 30)
         val e2 = ledger.recordUsage("2026-12-04T10:00:30Z", 30)
         val e3 = ledger.recordUsage("2026-12-04T10:01:00Z", 15)
+        val e4 = ledger.recordUsage("2026-12-04T10:01:30Z", 20)
 
         ledger.applyServerSyncResult(
             acceptedEventIds = listOf(e1.eventId),
             duplicateEventIds = listOf(e2.eventId),
-            authoritativeRemainingSeconds = 60
+            authoritativeRemainingSeconds = 60,
+            rejectedEventIds = listOf(e4.eventId)
         )
 
         val remainingPending = ledger.pendingEvents()

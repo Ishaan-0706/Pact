@@ -240,7 +240,7 @@ fun GroupHeader(
         }
         TrackingHealthPill(health = health)
         Spacer(Modifier.width(8.dp))
-        NeoBrutalIconCircleButton(onClick = onEditClick, size = 36.dp) {
+        NeoBrutalIconCircleButton(onClick = onEditClick, size = 48.dp) {
             Icon(
                 imageVector = Icons.Default.Edit,
                 contentDescription = "Edit group",

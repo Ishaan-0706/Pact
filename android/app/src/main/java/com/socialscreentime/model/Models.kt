@@ -56,3 +56,16 @@ data class UsageEventsResponse(
     val rejectedEventIds: List<String>,
     val groupState: GroupPoolSummary
 )
+
+data class CreateGroupResponse(
+    val groupId: String,
+    val inviteCode: String,
+    val periodDate: String,
+    val remainingSeconds: Int
+)
+
+data class JoinGroupResponse(
+    val groupId: String,
+    val memberId: String,
+    val joinedAt: String
+)
