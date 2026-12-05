@@ -2,9 +2,15 @@ import crypto from 'node:crypto';
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { verifyJwt } from './jwt.ts';
+import { signJwt, verifyJwt } from './jwt.ts';
 import { BudgetStore, HttpError } from './store.ts';
-import type { AuthUser, GroupStateResponse, TrackingHealth, UsageEventInput } from './types.ts';
+import type {
+  AuthUser,
+  GroupStateResponse,
+  TrackingHealth,
+  UsageEventInput,
+  VoteChoice,
+} from './types.ts';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -114,6 +120,22 @@ export function createAppServer(options: AppServerOptions = {}): Server {
         return sendJson(res, 200, { ok: true });
       }
 
+      if (method === 'POST' && path === '/v1/auth/session' && process.env.ALLOW_DEV_AUTH !== 'false') {
+        const body = await readJsonBody<{ display_name?: string; device_id?: string }>(req);
+        const displayName = typeof body.display_name === 'string' ? body.display_name.trim() : '';
+        if (!displayName) {
+          throw new HttpError(400, 'display_name is required');
+        }
+        const rawDeviceId = typeof body.device_id === 'string' ? body.device_id.trim() : '';
+        const userId = rawDeviceId || crypto.randomUUID();
+        // shortcut: dev/local session JWT; replace with Google ID token verification before public release
+        const token = signJwt(
+          { sub: userId, name: displayName, exp: Math.floor(Date.now() / 1000) + 30 * 86_400 },
+          jwtSecret,
+        );
+        return sendJson(res, 200, { token, user_id: userId, display_name: displayName });
+      }
+
       const user = authenticate(req, jwtSecret);
 
       if (method === 'POST' && path === '/v1/groups') {
@@ -162,6 +184,39 @@ export function createAppServer(options: AppServerOptions = {}): Server {
         const body = await readJsonBody<{ iana_timezone: string }>(req);
         const result = await store.scheduleTimezoneChange(user, tzMatch[1], body.iana_timezone);
         return sendJson(res, 200, result);
+      }
+
+      const leaveMatch = path.match(/^\/v1\/groups\/([^/]+)\/leave$/);
+      if (method === 'POST' && leaveMatch) {
+        await store.leaveGroup(user, leaveMatch[1]);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      const proposeMatch = path.match(/^\/v1\/groups\/([^/]+)\/proposals$/);
+      if (method === 'POST' && proposeMatch) {
+        const body = await readJsonBody<{
+          name?: string;
+          daily_allowance_seconds?: number;
+          iana_timezone?: string;
+        }>(req);
+        const proposal = await store.createProposal(user, proposeMatch[1], body);
+        return sendJson(res, 201, proposal);
+      }
+
+      const voteMatch = path.match(/^\/v1\/groups\/([^/]+)\/proposals\/([^/]+)\/vote$/);
+      if (method === 'POST' && voteMatch) {
+        const body = await readJsonBody<{ vote: VoteChoice }>(req);
+        const result = await store.voteOnProposal(user, voteMatch[1], voteMatch[2], body.vote);
+        return sendJson(res, 200, result);
+      }
+
+      const nudgeMatch = path.match(/^\/v1\/groups\/([^/]+)\/nudges$/);
+      if (method === 'POST' && nudgeMatch) {
+        const body = await readJsonBody<{ to_member_id: string; message: string }>(req);
+        const created = await store.sendNudge(user, nudgeMatch[1], body.to_member_id, body.message);
+        return sendJson(res, 201, created);
       }
 
       sendJson(res, 404, { error: 'Not found' });

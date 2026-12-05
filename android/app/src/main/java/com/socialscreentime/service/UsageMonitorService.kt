@@ -112,6 +112,18 @@ class UsageMonitorService : Service() {
             return
         }
 
+        if (!sessionPrefs.isConfigured()) {
+            MonitoringStateHolder.update {
+                it.copy(
+                    isServiceRunning = true,
+                    isConfigured = false,
+                    isInstagramForeground = false,
+                    trackingHealth = TrackingHealth.ACTIVE
+                )
+            }
+            return
+        }
+
         pollUsageEvents(nowMs)
 
         val fgStart = instagramForegroundSinceMs
@@ -334,7 +346,7 @@ class UsageMonitorService : Service() {
         private const val HEARTBEAT_INTERVAL_SECONDS = 30
         private const val MAX_EVENT_SECONDS = 300
         private const val OVERLAY_COOLDOWN_MS = 3_000L
-        private const val LOCAL_PROTOTYPE_GROUP_ID = "local-prototype"
+        private const val LOCAL_PROTOTYPE_GROUP_ID = "unconfigured"
 
         fun start(context: Context) {
             val intent = Intent(context, UsageMonitorService::class.java)

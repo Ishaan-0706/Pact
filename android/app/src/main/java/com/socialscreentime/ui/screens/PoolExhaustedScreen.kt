@@ -46,9 +46,9 @@ import com.socialscreentime.ui.theme.SunshineYellow
 
 @Composable
 fun PoolExhaustedScreen(
-    usedMinutes: Int = 180,
-    dailyPoolMinutes: Int = 180,
-    resetTimeLabel: String = "12:00 AM IST",
+    usedMinutes: Int = 0,
+    dailyPoolMinutes: Int = 0,
+    resetTimeLabel: String = "12:00 AM",
     onViewGroupPool: () -> Unit = {}
 ) {
     Scaffold(containerColor = CreamBackground) { innerPadding ->
@@ -169,6 +169,6 @@ fun PoolExhaustedScreen(
 @Composable
 private fun PoolExhaustedPreview() {
     SocialScreentimeTheme {
-        PoolExhaustedScreen()
+        PoolExhaustedScreen(usedMinutes = 180, dailyPoolMinutes = 180, resetTimeLabel = "12:00 AM IST")
     }
 }

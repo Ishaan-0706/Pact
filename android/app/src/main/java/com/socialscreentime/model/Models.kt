@@ -28,9 +28,41 @@ data class MemberUsage(
     val trackingHealth: TrackingHealth
 )
 
+data class GroupProposal(
+    val proposalId: String,
+    val proposedByMemberId: String,
+    val proposedByName: String,
+    val name: String? = null,
+    val dailyAllowanceSeconds: Int? = null,
+    val ianaTimezone: String? = null,
+    val status: String,
+    val yesVotes: Int,
+    val noVotes: Int,
+    val votesRequired: Int,
+    val myVote: String? = null,
+    val createdAt: String
+)
+
+data class AuthSessionResponse(
+    val token: String,
+    val userId: String,
+    val displayName: String
+)
+
+data class NudgeMessage(
+    val nudgeId: String,
+    val fromMemberId: String,
+    val fromName: String,
+    val toMemberId: String,
+    val toName: String,
+    val message: String,
+    val createdAt: String
+)
+
 data class GroupState(
     val groupId: String,
     val name: String,
+    val inviteCode: String = "",
     val ianaTimezone: String,
     val periodDate: String,
     val resetsAtUtc: String,
@@ -38,6 +70,9 @@ data class GroupState(
     val consumedSeconds: Int,
     val remainingSeconds: Int,
     val isExhausted: Boolean,
+    val streakDays: Int = 0,
+    val activeProposal: GroupProposal? = null,
+    val recentNudges: List<NudgeMessage> = emptyList(),
     val members: List<MemberUsage> = emptyList()
 )
 

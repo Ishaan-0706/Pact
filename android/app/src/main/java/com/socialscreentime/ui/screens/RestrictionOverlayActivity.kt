@@ -4,7 +4,10 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.socialscreentime.MainActivity
+import com.socialscreentime.service.MonitoringStateHolder
 import com.socialscreentime.ui.theme.SocialScreentimeTheme
 
 /**
@@ -16,7 +19,13 @@ class RestrictionOverlayActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             SocialScreentimeTheme {
+                val snapshot by MonitoringStateHolder.state.collectAsState()
+                val dailyPoolMinutes = snapshot.dailyPoolMinutes.coerceAtLeast(1)
+                val usedMinutes = ((dailyPoolMinutes * 60 - snapshot.optimisticRemainingSeconds).coerceAtLeast(0)) / 60
                 PoolExhaustedScreen(
+                    usedMinutes = usedMinutes,
+                    dailyPoolMinutes = dailyPoolMinutes,
+                    resetTimeLabel = formatResetTimeLabel(snapshot.resetsAtUtc, snapshot.ianaTimezone),
                     onViewGroupPool = {
                         startActivity(
                             Intent(this, MainActivity::class.java).apply {

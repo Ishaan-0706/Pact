@@ -50,8 +50,8 @@ import com.socialscreentime.ui.theme.SunshineYellow
 
 @Composable
 fun PermissionOnboardingScreen(
-    groupName: String = "Weekend Crew",
-    dailyPoolMinutes: Int = 180,
+    groupName: String = "",
+    dailyPoolMinutes: Int = 0,
     hasUsageAccess: Boolean = false,
     hasOverlayAccess: Boolean = false,
     shareMinutesConsent: Boolean = true,
@@ -89,8 +89,9 @@ fun PermissionOnboardingScreen(
 
             Spacer(Modifier.height(10.dp))
 
+            val poolTarget = if (groupName.isNotBlank()) "$groupName's pool" else "your group's pool"
             Text(
-                text = "Social Screentime needs two Android permissions to count your daily minutes and lock Instagram when $groupName's pool runs out.",
+                text = "Pact needs two Android permissions to count your daily minutes and pause Instagram when $poolTarget runs out.",
                 style = MaterialTheme.typography.bodyMedium
             )
 
@@ -111,12 +112,13 @@ fun PermissionOnboardingScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                PermissionExplanationRow(
-                    icon = Icons.Default.Layers,
-                    badgeColor = SunshineYellow,
-                    title = if (hasOverlayAccess) "Display Over Apps (Granted)" else "Display Over Apps",
-                    description = "Shows the friendly pool-empty card over Instagram once the group hits $dailyPoolMinutes minutes."
-                )
+                    val limitText = if (dailyPoolMinutes > 0) "once the group hits $dailyPoolMinutes minutes." else "once the group's daily pool runs out."
+                    PermissionExplanationRow(
+                        icon = Icons.Default.Layers,
+                        badgeColor = SunshineYellow,
+                        title = if (hasOverlayAccess) "Display Over Apps (Granted)" else "Display Over Apps",
+                        description = "Shows the friendly pool-empty card over Instagram $limitText"
+                    )
 
                 Spacer(Modifier.height(18.dp))
 

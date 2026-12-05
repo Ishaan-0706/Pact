@@ -11,12 +11,16 @@ import {
   type AuthUser,
   type DailyPeriod,
   type Group,
+  type GroupEditProposalResponse,
   type GroupMember,
   type GroupStateResponse,
   type GroupStateSummary,
+  type NudgeItem,
+  type ProposalStatus,
   type RejectedEvent,
   type TrackingHealth,
   type UsageEventInput,
+  type VoteChoice,
 } from './types.ts';
 
 const MAX_FUTURE_SKEW_MS = 60_000;
@@ -40,6 +44,19 @@ interface StoredUsageEvent {
   effectiveStartedAt: Date;
 }
 
+interface StoredProposal {
+  id: string;
+  groupId: string;
+  proposedByMemberId: string;
+  proposedByName: string;
+  name: string | null;
+  dailyAllowanceSeconds: number | null;
+  ianaTimezone: string | null;
+  status: ProposalStatus;
+  votes: Map<string, VoteChoice>;
+  createdAt: Date;
+}
+
 export class BudgetStore {
   readonly events = new EventEmitter();
   private readonly now: () => Date;
@@ -51,6 +68,8 @@ export class BudgetStore {
   private readonly usageEvents: StoredUsageEvent[] = [];
   private readonly memberPeriodConsumed = new Map<string, number>();
   private readonly memberHealth = new Map<string, TrackingHealth>();
+  private readonly proposalsByGroup = new Map<string, StoredProposal[]>();
+  private readonly nudgesByGroup = new Map<string, NudgeItem[]>();
   private readonly groupLocks = new Map<string, Promise<unknown>>();
 
   constructor(now: () => Date = () => new Date()) {
@@ -127,26 +146,106 @@ export class BudgetStore {
     return member;
   }
 
-  private buildGroupState(group: Group, period: DailyPeriod): GroupStateResponse {
+  private formatProposal(
+    proposal: StoredProposal,
+    activeMemberCount: number,
+    viewerMemberId?: string,
+  ): GroupEditProposalResponse {
+    let yesVotes = 0;
+    let noVotes = 0;
+    for (const v of proposal.votes.values()) {
+      if (v === 'YES') yesVotes++;
+      else noVotes++;
+    }
+    return {
+      proposal_id: proposal.id,
+      proposed_by_member_id: proposal.proposedByMemberId,
+      proposed_by_name: proposal.proposedByName,
+      name: proposal.name,
+      daily_allowance_seconds: proposal.dailyAllowanceSeconds,
+      iana_timezone: proposal.ianaTimezone,
+      status: proposal.status,
+      yes_votes: yesVotes,
+      no_votes: noVotes,
+      votes_required: Math.floor(Math.max(1, activeMemberCount) / 2) + 1,
+      my_vote: viewerMemberId ? (proposal.votes.get(viewerMemberId) ?? null) : null,
+      created_at: proposal.createdAt.toISOString().replace('.000Z', 'Z'),
+    };
+  }
+
+  private resolveProposalIfReady(
+    group: Group,
+    period: DailyPeriod,
+    proposal: StoredProposal,
+    activeMemberCount: number,
+  ): void {
+    const required = Math.floor(Math.max(1, activeMemberCount) / 2) + 1;
+    let yesVotes = 0;
+    let noVotes = 0;
+    for (const v of proposal.votes.values()) {
+      if (v === 'YES') yesVotes++;
+      else noVotes++;
+    }
+
+    if (yesVotes >= required) {
+      proposal.status = 'APPROVED';
+      if (proposal.name !== null) group.name = proposal.name;
+      if (proposal.dailyAllowanceSeconds !== null) {
+        group.dailyAllowanceSeconds = proposal.dailyAllowanceSeconds;
+        period.dailyAllowanceSeconds = proposal.dailyAllowanceSeconds;
+        period.isExhausted = period.dailyAllowanceSeconds - period.consumedSeconds <= 0;
+      }
+      if (proposal.ianaTimezone !== null) {
+        group.pendingTimezone = proposal.ianaTimezone;
+        group.pendingTimezoneAfterDate = period.periodDate;
+      }
+    } else if (noVotes > activeMemberCount - required) {
+      proposal.status = 'REJECTED';
+    }
+  }
+
+  private computeStreakDays(groupId: string, currentPeriod: DailyPeriod): number {
+    if (currentPeriod.isExhausted) return 0;
+    let streak = 1;
+    const cursor = new Date(`${currentPeriod.periodDate}T12:00:00Z`);
+    while (true) {
+      cursor.setUTCDate(cursor.getUTCDate() - 1);
+      const prevDate = cursor.toISOString().slice(0, 10);
+      const prev = this.periods.get(this.periodKey(groupId, prevDate));
+      if (!prev || prev.isExhausted) break;
+      streak++;
+    }
+    return streak;
+  }
+
+  private buildGroupState(
+    group: Group,
+    period: DailyPeriod,
+    viewerMemberId?: string,
+  ): GroupStateResponse {
     const membersMap = this.membersByGroup.get(group.id) ?? new Map<string, GroupMember>();
+    const activeMembers = Array.from(membersMap.values()).filter((m) => m.leftAt === null);
     const remaining = period.dailyAllowanceSeconds - period.consumedSeconds;
-    const members = Array.from(membersMap.values())
-      .filter((m) => m.leftAt === null)
-      .map((m) => ({
-        member_id: m.id,
-        display_name: m.displayName,
-        consumed_seconds: m.shareUsageConsent
-          ? (this.memberPeriodConsumed.get(
-              this.memberPeriodKey(group.id, period.periodDate, m.id),
-            ) ?? 0)
-          : 0,
-        tracking_health:
-          this.memberHealth.get(this.healthKey(group.id, m.id)) ?? ('ACTIVE' as TrackingHealth),
-      }));
+    const members = activeMembers.map((m) => ({
+      member_id: m.id,
+      display_name: m.displayName,
+      consumed_seconds: m.shareUsageConsent
+        ? (this.memberPeriodConsumed.get(
+            this.memberPeriodKey(group.id, period.periodDate, m.id),
+          ) ?? 0)
+        : 0,
+      tracking_health:
+        this.memberHealth.get(this.healthKey(group.id, m.id)) ?? ('ACTIVE' as TrackingHealth),
+    }));
+
+    const pending = (this.proposalsByGroup.get(group.id) ?? []).find(
+      (p) => p.status === 'PENDING',
+    );
 
     return {
       group_id: group.id,
       name: group.name,
+      invite_code: group.inviteCode,
       iana_timezone: period.ianaTimezone,
       period_date: period.periodDate,
       resets_at_utc: getNextResetUtc(period.periodDate, period.ianaTimezone),
@@ -154,6 +253,11 @@ export class BudgetStore {
       consumed_seconds: period.consumedSeconds,
       remaining_seconds: remaining,
       is_exhausted: period.isExhausted,
+      streak_days: this.computeStreakDays(group.id, period),
+      active_proposal: pending
+        ? this.formatProposal(pending, activeMembers.length, viewerMemberId)
+        : null,
+      recent_nudges: (this.nudgesByGroup.get(group.id) ?? []).slice(-10).reverse(),
       members,
     };
   }
@@ -419,7 +523,117 @@ export class BudgetStore {
         throw new HttpError(403, 'Not an active member of this group');
       }
       const period = this.resolveCurrentPeriod(group, this.now());
-      return this.buildGroupState(group, period);
+      return this.buildGroupState(group, period, member.id);
+    });
+  }
+
+  async createProposal(
+    user: AuthUser,
+    groupId: string,
+    input: {
+      name?: string;
+      daily_allowance_seconds?: number;
+      iana_timezone?: string;
+    },
+  ): Promise<GroupEditProposalResponse> {
+    const hasName = input.name !== undefined;
+    const hasAllowance = input.daily_allowance_seconds !== undefined;
+    const hasTz = input.iana_timezone !== undefined;
+    if (!hasName && !hasAllowance && !hasTz) {
+      throw new HttpError(400, 'At least one field to change is required');
+    }
+    const cleanName = hasName ? (typeof input.name === 'string' ? input.name.trim() : '') : null;
+    if (hasName && !cleanName) {
+      throw new HttpError(400, 'Group name must be non-empty');
+    }
+    if (
+      hasAllowance &&
+      (!Number.isInteger(input.daily_allowance_seconds) || input.daily_allowance_seconds! <= 0)
+    ) {
+      throw new HttpError(400, 'daily_allowance_seconds must be a positive integer');
+    }
+    if (hasTz && !isValidIanaTimezone(input.iana_timezone!)) {
+      throw new HttpError(400, 'Invalid IANA timezone');
+    }
+
+    return this.withGroupLock(groupId, () => {
+      const group = this.requireGroup(groupId);
+      const member = this.requireMember(groupId, user.userId);
+      if (member.leftAt !== null) {
+        throw new HttpError(403, 'Not an active member of this group');
+      }
+
+      const list = this.proposalsByGroup.get(groupId) ?? [];
+      if (list.some((p) => p.status === 'PENDING')) {
+        throw new HttpError(409, 'A group edit proposal is already pending');
+      }
+
+      const activeCount = Array.from(
+        (this.membersByGroup.get(groupId) ?? new Map<string, GroupMember>()).values(),
+      ).filter((m) => m.leftAt === null).length;
+
+      const proposal: StoredProposal = {
+        id: crypto.randomUUID(),
+        groupId,
+        proposedByMemberId: member.id,
+        proposedByName: member.displayName,
+        name: cleanName,
+        dailyAllowanceSeconds: hasAllowance ? input.daily_allowance_seconds! : null,
+        ianaTimezone: hasTz ? input.iana_timezone! : null,
+        status: 'PENDING',
+        votes: new Map([[member.id, 'YES']]),
+        createdAt: this.now(),
+      };
+      list.push(proposal);
+      this.proposalsByGroup.set(groupId, list);
+
+      const period = this.resolveCurrentPeriod(group, this.now());
+      this.resolveProposalIfReady(group, period, proposal, activeCount);
+      this.events.emit('group_state_updated', this.buildGroupState(group, period));
+      return this.formatProposal(proposal, activeCount, member.id);
+    });
+  }
+
+  async voteOnProposal(
+    user: AuthUser,
+    groupId: string,
+    proposalId: string,
+    vote: VoteChoice,
+  ): Promise<{ proposal: GroupEditProposalResponse; group_state: GroupStateResponse }> {
+    if (vote !== 'YES' && vote !== 'NO') {
+      throw new HttpError(400, 'vote must be YES or NO');
+    }
+
+    return this.withGroupLock(groupId, () => {
+      const group = this.requireGroup(groupId);
+      const member = this.requireMember(groupId, user.userId);
+      if (member.leftAt !== null) {
+        throw new HttpError(403, 'Not an active member of this group');
+      }
+
+      const proposal = (this.proposalsByGroup.get(groupId) ?? []).find(
+        (p) => p.id === proposalId,
+      );
+      if (!proposal) throw new HttpError(404, 'Proposal not found');
+      if (proposal.status !== 'PENDING') {
+        throw new HttpError(409, 'Proposal is already resolved');
+      }
+      if (proposal.votes.has(member.id)) {
+        throw new HttpError(409, 'Member has already voted on this proposal');
+      }
+
+      const activeCount = Array.from(
+        (this.membersByGroup.get(groupId) ?? new Map<string, GroupMember>()).values(),
+      ).filter((m) => m.leftAt === null).length;
+
+      proposal.votes.set(member.id, vote);
+      const period = this.resolveCurrentPeriod(group, this.now());
+      this.resolveProposalIfReady(group, period, proposal, activeCount);
+      this.events.emit('group_state_updated', this.buildGroupState(group, period));
+      return {
+        proposal: this.formatProposal(proposal, activeCount, member.id),
+        group_state: this.buildGroupState(group, period, member.id),
+      };
     });
   }
 
@@ -468,6 +682,54 @@ export class BudgetStore {
         active_timezone: group.ianaTimezone,
         pending_timezone: group.pendingTimezone,
       };
+    });
+  }
+
+  async sendNudge(
+    user: AuthUser,
+    groupId: string,
+    toMemberId: string,
+    message: string,
+  ): Promise<NudgeItem> {
+    const clean = typeof message === 'string' ? message.trim() : '';
+    if (!clean || clean.length > 140) {
+      throw new HttpError(400, 'Nudge message must be 1..140 characters');
+    }
+    if (!toMemberId || typeof toMemberId !== 'string') {
+      throw new HttpError(400, 'to_member_id is required');
+    }
+
+    return this.withGroupLock(groupId, () => {
+      const group = this.requireGroup(groupId);
+      const sender = this.requireMember(groupId, user.userId);
+      if (sender.leftAt !== null) {
+        throw new HttpError(403, 'Not an active member of this group');
+      }
+      const members = Array.from(
+        (this.membersByGroup.get(groupId) ?? new Map<string, GroupMember>()).values(),
+      );
+      const target = members.find((m) => m.id === toMemberId && m.leftAt === null);
+      if (!target) {
+        throw new HttpError(404, 'Target member not found in group');
+      }
+
+      const nudge: NudgeItem = {
+        nudge_id: crypto.randomUUID(),
+        from_member_id: sender.id,
+        from_name: sender.displayName,
+        to_member_id: target.id,
+        to_name: target.displayName,
+        message: clean,
+        created_at: this.now().toISOString().replace('.000Z', 'Z'),
+      };
+      const list = this.nudgesByGroup.get(groupId) ?? [];
+      list.push(nudge);
+      if (list.length > 20) list.shift();
+      this.nudgesByGroup.set(groupId, list);
+
+      const period = this.resolveCurrentPeriod(group, this.now());
+      this.events.emit('group_state_updated', this.buildGroupState(group, period));
+      return nudge;
     });
   }
 }

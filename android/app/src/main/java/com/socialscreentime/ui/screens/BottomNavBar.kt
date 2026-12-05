@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,7 +37,7 @@ import com.socialscreentime.ui.theme.SunshineYellow
 enum class MainTab(val label: String, val icon: ImageVector) {
     POOL("Pool", Icons.Default.HourglassTop),
     FRIENDS("Friends", Icons.Default.Group),
-    HEALTH("Health", Icons.Default.Shield)
+    PROFILE("Profile", Icons.Default.Person)
 }
 
 @Composable

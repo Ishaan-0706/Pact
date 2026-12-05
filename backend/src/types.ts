@@ -83,9 +83,38 @@ export interface MemberState {
   tracking_health: TrackingHealth;
 }
 
+export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type VoteChoice = 'YES' | 'NO';
+
+export interface GroupEditProposalResponse {
+  proposal_id: string;
+  proposed_by_member_id: string;
+  proposed_by_name: string;
+  name: string | null;
+  daily_allowance_seconds: number | null;
+  iana_timezone: string | null;
+  status: ProposalStatus;
+  yes_votes: number;
+  no_votes: number;
+  votes_required: number;
+  my_vote: VoteChoice | null;
+  created_at: string;
+}
+
+export interface NudgeItem {
+  nudge_id: string;
+  from_member_id: string;
+  from_name: string;
+  to_member_id: string;
+  to_name: string;
+  message: string;
+  created_at: string;
+}
+
 export interface GroupStateResponse {
   group_id: string;
   name: string;
+  invite_code: string;
   iana_timezone: string;
   period_date: string;
   resets_at_utc: string;
@@ -93,5 +122,8 @@ export interface GroupStateResponse {
   consumed_seconds: number;
   remaining_seconds: number;
   is_exhausted: boolean;
+  streak_days: number;
+  active_proposal: GroupEditProposalResponse | null;
+  recent_nudges: NudgeItem[];
   members: MemberState[];
 }

@@ -5,9 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +48,7 @@ fun NeoBrutalCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    Box(modifier = modifier) {
+    Box(modifier = modifier, propagateMinConstraints = true) {
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -71,7 +75,7 @@ fun NeoBrutalButton(
     shape: Shape = RoundedCornerShape(50),
     shadowOffset: Dp = 3.dp
 ) {
-    Box(modifier = modifier) {
+    Box(modifier = modifier, propagateMinConstraints = true) {
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -190,9 +194,21 @@ fun TrackingHealthPill(
             text = label,
             color = InkBlack,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp
+            fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false
         )
     }
+}
+
+fun formatGroupSubtitle(friendCount: Int, dailyPoolMinutes: Int): String {
+    val friendsLabel = if (friendCount == 1) "1 friend" else "$friendCount friends"
+    val poolLabel = if (dailyPoolMinutes >= 60 && dailyPoolMinutes % 60 == 0) {
+        "${dailyPoolMinutes / 60}h pool"
+    } else {
+        "${dailyPoolMinutes}m pool"
+    }
+    return "$friendsLabel · $poolLabel"
 }
 
 @Composable
@@ -203,50 +219,64 @@ fun GroupHeader(
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(CardSurface)
-                .border(2.dp, InkBlack, CircleShape),
-            contentAlignment = Alignment.Center
+    val initials = groupName
+        .trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotEmpty() }
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+        .ifEmpty { "P" }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = groupName.take(2).uppercase(),
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                color = InkBlack
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            androidx.compose.foundation.layout.Column {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(CardSurface)
+                    .border(2.dp, InkBlack, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    text = groupName,
+                    text = initials,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                     color = InkBlack
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = groupName.ifBlank { "No Pact" },
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp,
+                    color = InkBlack,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 11.sp,
-                    color = MutedInk
+                    fontSize = 12.sp,
+                    color = MutedInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            NeoBrutalIconCircleButton(onClick = onEditClick, size = 48.dp) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit Pact",
+                    tint = InkBlack,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
+        Spacer(Modifier.height(10.dp))
         TrackingHealthPill(health = health)
-        Spacer(Modifier.width(8.dp))
-        NeoBrutalIconCircleButton(onClick = onEditClick, size = 48.dp) {
-            Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = "Edit group",
-                tint = InkBlack,
-                modifier = Modifier.size(16.dp)
-            )
-        }
     }
 }
